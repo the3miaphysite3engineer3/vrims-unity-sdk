@@ -55,6 +55,7 @@ namespace VRiMS.Developer.Editor
 
         internal static void ExportAndroidDlcTo(string scene, string destination, string platform)
         {
+            SimulationExporter.RequireCanonicalProjectPath();
             if (platform != Platform && platform != "android-pico-arm64")
                 throw new ArgumentException("Unknown Android DLC platform", nameof(platform));
             ReplayExportPreflight.WarnIfUnverified();
@@ -121,6 +122,7 @@ namespace VRiMS.Developer.Editor
         [MenuItem("VRiMS/Build Open Scene as Quest APK (Preview)")]
         public static void BuildQuestApk()
         {
+            SimulationExporter.RequireCanonicalProjectPath();
             string scene = SavedScene();
             string destination = EditorUtility.SaveFilePanel("Build Quest APK", "", "vrims-quest", "apk");
             if (string.IsNullOrEmpty(destination)) return;

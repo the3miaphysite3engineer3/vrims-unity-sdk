@@ -34,6 +34,7 @@ namespace VRiMS.Developer.Editor
 
         public static void ExportWindowsTo(string scene, string destination)
         {
+            RequireCanonicalProjectPath();
             ReplayExportPreflight.WarnIfUnverified();
             string work = Path.Combine(Path.GetTempPath(), "vrims-export-" + Guid.NewGuid());
             string staged = destination + ".tmp";
@@ -206,6 +207,7 @@ namespace VRiMS.Developer.Editor
 
         public static void ExportWebXRTo(string scene, string destination)
         {
+            RequireCanonicalProjectPath();
             ReplayExportPreflight.WarnIfUnverified();
             if (UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.de-panther.webxr/package.json") == null)
                 throw new InvalidOperationException("Install WebXR Export and configure the WebXR loader, template and scene before exporting.");
@@ -266,6 +268,22 @@ namespace VRiMS.Developer.Editor
         {
             return UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.oramavr.mages.core/package.json") != null
                 ? new[] { "VRIMS_CREATOR_BUILD" } : Array.Empty<string>();
+        }
+
+        internal static void RequireCanonicalProjectPath()
+        {
+            if (Application.platform == RuntimePlatform.WindowsEditor && HasShortProjectPath(Environment.GetCommandLineArgs()))
+                throw new InvalidOperationException("Unity was started with a Windows short (8.3) project path. Close this editor and reopen the project using its full path before exporting; short aliases can cause TypeDB assembly-index errors.");
+        }
+
+        internal static bool HasShortProjectPath(string[] args)
+        {
+            for (int i = 0; i + 1 < args.Length; i++)
+            {
+                if (!string.Equals(args[i], "-projectPath", StringComparison.OrdinalIgnoreCase)) continue;
+                return System.Text.RegularExpressions.Regex.IsMatch(args[i + 1], @"(?:^|[\\/])[^\\/]*~[0-9]+(?:[\\/]|$)");
+            }
+            return false;
         }
 
         internal static void RequireSuccessfulBundleBuild(AssetBundleManifest manifest, string platform, string outputDirectory, BuildTarget target)
