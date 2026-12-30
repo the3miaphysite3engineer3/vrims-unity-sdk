@@ -1,0 +1,64 @@
+# VRiMS developer starter
+
+This package gives a completely fresh Unity project the VRiMS simulation exporters and everything they depend on: the ORamaVR and OpenUPM package registries, ORamaVR Creator, WebXR Export, the Universal Render Pipeline and the XR loader configuration. ORamaVR software and credentials are never bundled — each developer installs and activates Creator with their own ORamaVR account.
+
+## From-scratch setup
+
+1. Install **Unity 6000.3.10f1** through Unity Hub with **Windows Build Support** and **WebGL Build Support** (add **Android Build Support** with Android SDK & NDK Tools and OpenJDK if you will use the Quest menu items).
+2. Create a new Unity project (any template).
+3. In Unity choose **Window > Package Manager > + > Add package from git URL**, and enter `https://github.com/the3miaphysite3engineer3/vrims-unity-sdk.git#v0.2.7`. Git must be installed. Alternatively, extract the downloadable ZIP outside the project, choose **Add package from disk**, and select `developer-sdk/package.json`.
+4. Run **VRiMS > Setup Developer Project**. On the first run it writes the scoped registries (`npm-registry.oramavr.com`, `package.openupm.com`) and the Creator, OpenXR, WebXR and URP package versions into the manifest; Unity then downloads them. When the import finishes, run the menu item again — everything else is automatic: a Universal Render Pipeline asset is created and assigned, Linear colour space is set on empty projects, the WebXR WebGL templates are copied into the project and WebXRFullView2020 selected, TextMesh Pro essential resources are imported, XR Plug-in Management is initialized with the WebXR loader (WebGL) and OpenXR (Windows and Android) enabled, and the Empty Creator Scene sample is placed under `Assets/Samples`. The report lists anything that could not be done, with the exact menu path.
+5. Sign in at **ORamaVR Creator > Panel** with your own ORamaVR account to activate the Creator licence — the only step that must stay manual, because it is account-bound. Open the Empty Creator Scene sample and export. See the [official installation guide](https://creator-docs.oramavr.com/en/latest/getting_started/installation_guide/) for account setup.
+
+The ORamaVR registry serves packages without a registry token; the licence activation is what needs your account. The MAGES setup uses Unity OpenXR alongside Creator on Windows and Android. After setup, choose **VRiMS > OpenXR Profiles > Configure Quest**, **Configure Pico**, or **Configure Windows SteamVR** for the player you are preparing. Pico requires the PICO OpenXR SDK to be installed separately and enabled for the project. Quest and Pico share Unity's Android settings: conflicting enabled vendor features stop configuration and must be reviewed in Project Settings before switching targets. An existing competing XR loader is reported for review rather than replaced. Check the active loader, vendor build configuration and controller bindings on the target device. The separate standard OpenXR setup remains available for projects without Creator. WebXR uses its own WebGL loader; its MAGES bridge and runtime behavior still need project-specific validation.
+
+## Exporting
+
+Save the simulation scene and use **VRiMS > Export Open Scene as Paired WebXR Quest Pico and Windows ZIP** for a multi-platform delivery. An accepted VRiMS developer claims the request and uploads the ZIP under *Deliver the build*. Native-only packages cannot be delivered by themselves. The current upload limit is 256 MiB.
+
+WebXR export disables Unity's IndexedDB data caching so protected build data is fetched through the live launch grant. The exporter restores your project's previous caching setting afterward.
+
+Both exporters refuse false success: the Windows exporter stops when the Unity build logs errors, and the WebXR exporter refuses when the WebGL template is not a WebXR template (a build without the template loads in a browser but has no XR glue). Neither converter marks a ZIP runnable — test in the target runtime.
+
+## Meta Quest (Android)
+
+Two further menu items target Meta Quest headsets:
+
+- **VRiMS > Export Open Scene as Quest DLC (Android)** — builds the open scene into an Android asset bundle and packages it as `manifest.json` (platform `android-arm64`) plus `simulation.bundle`, checksum verified. Place this ZIP at the root of its matching WebXR delivery as `QuestSimulation.zip` (or use the paired exporter). A new delivery replaces the previous files and is peer reviewed again.
+- **VRiMS > Build Open Scene as Quest APK (Preview)** — bakes the open scene directly into a sideloadable APK, with no player or DLC infrastructure, for on-headset testing. First switch Unity to Android, wait for reimport and activate Creator; then build. It configures XR Plug-in Management for Android (OpenXR loader, XR initialized on start, Quest/Oculus interaction profiles, Meta Quest feature), forces IL2CPP + ARM64, and restores player settings afterwards.
+
+Quest notes: the first Android build switches the editor to Android and reimports all assets; the scripts switch the target back and report when to let the reimport finish. ORamaVR documents Android headsets among its supported targets, but this starter's verified status does not include any headset — run the APK on a device before relying on Quest results.
+
+## Known limits
+
+- The stock Empty Creator Scene can reference scripts from optional Creator modules you have not installed; the Unity Console lists them and Creator's red Panel items (TextMesh Pro, Avatar layer, Universal Render Pipeline) must be resolved before an export can succeed. The Windows exporter refuses such a build instead of handing you a broken ZIP.
+- The Windows player must contain the compiled classes, matching assemblies and compatible MAGES runtime used by the scene. New scripts or incompatible package versions require a player update; installing these exporter tools alone does not make an arbitrary project compatible. The current player only reports results from compatible VRiMS exercise components.
+- The WebXR exporter packages a WebGL build, but does not install the VRiMS-specific MAGES input bridge or configure a new scene automatically. The previously tested chest bridge resides in the original Unity project. Test exports end to end before release.
+
+## Automated launches
+
+If Unity is started by an automated Windows shell and Package Manager reports `The "path" argument must be of type string. Received undefined`, the shell omitted the standard `ALLUSERSPROFILE` variable. For that shell session only, set `$env:ALLUSERSPROFILE = $env:ProgramData` before launching Unity. A missing variable caused this error in the starter's clean-project test; this is not a general fix for all Package Manager errors. Setup reports the condition when it runs.
+
+## Command-line use
+
+The setup also runs headless, for CI or scripted project provisioning:
+
+```
+Unity.exe -batchmode -projectPath <project> -executeMethod VRiMS.Developer.Editor.DeveloperProjectSetup.SetupPackagesFromCommandLine -logFile packages.log   # pass 1: manifest
+Unity.exe -batchmode -projectPath <project> -quit -logFile resolve.log                                                                                      # resolve packages
+Unity.exe -batchmode -projectPath <project> -executeMethod VRiMS.Developer.Editor.DeveloperProjectSetup.SetupFromCommandLine -logFile config.log           # pass 2: configuration (exit 2 on [ERROR])
+```
+
+Combined Quest and WebXR delivery: export both from the same saved scene and unchanged dependencies with this starter, then place QuestSimulation.zip at the root of the WebXR ZIP. The uploader requires matching scene fingerprints for combined packages. Re-export both after any scene or dependency change. This detects accidental source mismatches; manifests are developer-supplied and platform-specific runtime differences still require review. Older combined packages without fingerprints must be re-exported. New native-only uploads are rejected. Existing releases do not establish parity and must be re-exported and reviewed to acquire it.
+
+Use VRiMS > Export Open Scene as Paired WebXR Quest Pico and Windows ZIP to export all four targets from one saved scene and upload a single package. The export aborts if the tracked scene or dependency sources change during the two builds. Cross-platform shader, input and runtime differences still require review on both targets.
+
+Windows/SteamVR and Quest packages included with WebXR must all declare the same scene fingerprint. SteamVR uses the Windows DLC. Pico deliveries can use `VRiMS > Export Open Scene as Paired WebXR and Pico ZIP` and must be uploaded with WebXR; Pico is a distinct `android-pico-arm64` platform. This is packaging infrastructure only: no general Pico player or recorder/replay adapter is provided yet, so these exports are not by themselves playable or replay-ready. Source fingerprints prevent accidental mismatches but cannot prove untrusted binaries or target-specific runtime behaviour match; review each target.
+
+Recorded-practice integrations can use VRiMS.Replay.ReplayObserverCamera to render a separate desktop observer view without moving the source XR rig or recorded tools. Call Configure with the active source camera, recorded head and patient anchor, and call SetImmersive whenever the WebXR/XR state changes. This component is an integration aid, not automatic support in arbitrary uploaded simulations: each build must wire it and be tested in its real scene and on target hardware.
+
+Exports show a Unity Console warning if the known VRiMS native recorder, scene adapter or WebXR ghost is missing. This is a source-presence hint, not proof of compatibility. The current starter cannot automatically add instrument capture or ghost playback to an arbitrary surgical scene; a compatible recorder/player and scene-specific anchors are still required.
+
+The reusable observer camera exposes Orbit, Pan, Zoom and ResetView methods. The local chest replay connects these to accessible browser buttons and an opt-in drag mode; other simulations must wire input and verify their own observer anchors. These camera controls do not move the patient, instruments or source XR rig.
+
+For procedural scenes, the fingerprint also includes project C#, assembly definitions, Resources/StreamingAssets files, and the package manifest and lockfile, because generated models and dynamically loaded shaders may not be referenced by the scene asset. This still does not establish target runtime equivalence, include all dynamically loaded content, or prove instrument replay. Integrate and test a compatible player, recorder, and WebXR replay adapter before release.

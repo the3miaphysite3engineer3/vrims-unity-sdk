@@ -1,0 +1,13 @@
+{
+  "name": "com.vrims.developer",
+  "version": "0.2.7",
+  "displayName": "VRiMS Developer Tools",
+  "description": "One-menu setup for a fresh Unity project (ORamaVR + OpenUPM registries, Creator, WebXR, URP, XR loaders) plus Windows DLC, WebXR ZIP and Quest (Android) export tools for VRiMS.",
+  "unity": "6000.3",
+  "dependencies": {
+    "com.unity.xr.management": "4.5.4",
+    "com.unity.xr.openxr": "1.16.1",
+    "com.unity.xr.interaction.toolkit": "3.4.1",
+    "com.unity.inputsystem": "1.18.0"
+  }
+}

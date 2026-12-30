@@ -1,0 +1,1 @@
+{"name":"VRiMS.Developer.Editor","references":["Unity.XR.OpenXR","Unity.XR.OpenXR.Editor"],"includePlatforms":["Editor"],"autoReferenced":true}

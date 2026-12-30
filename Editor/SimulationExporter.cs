@@ -1,0 +1,264 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace VRiMS.Developer.Editor
+{
+    public static class SimulationExporter
+    {
+        [Serializable]
+        private class Manifest
+        {
+            public int schema = 1;
+            public string platform = "windows-x64";
+            public string unityVersion;
+            public string scene;
+            public string bundleSha256;
+            public string sceneSha256;
+        }
+
+        [MenuItem("VRiMS/Export Open Scene as Windows DLC")]
+        public static void ExportWindows()
+        {
+            string scene = SavedScene();
+            string destination = EditorUtility.SaveFilePanel("Export Windows simulation", "", "WindowsSimulation", "zip");
+            if (string.IsNullOrEmpty(destination)) return;
+            ExportWindowsTo(scene, destination);
+        }
+
+        public static void ExportWindowsTo(string scene, string destination)
+        {
+            ReplayExportPreflight.WarnIfUnverified();
+            string work = Path.Combine(Path.GetTempPath(), "vrims-export-" + Guid.NewGuid());
+            string staged = destination + ".tmp";
+            var target = NamedBuildTarget.Standalone;
+            var backend = PlayerSettings.GetScriptingBackend(target);
+            var stripping = PlayerSettings.GetManagedStrippingLevel(target);
+            var identity = SceneIdentity.Create(scene);
+            int buildErrors = 0;
+            void CaptureBuildError(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                    buildErrors++;
+            }
+            try
+            {
+                Directory.CreateDirectory(work);
+                PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.Mono2x);
+                PlayerSettings.SetManagedStrippingLevel(target, ManagedStrippingLevel.Disabled);
+                AssetBundleManifest build;
+                Application.logMessageReceived += CaptureBuildError;
+                try
+                {
+                    build = BuildPipeline.BuildAssetBundles(work, new[] {
+                        new AssetBundleBuild { assetBundleName = "simulation.bundle", assetNames = new[] { scene } }
+                    }, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.StandaloneWindows64);
+                }
+                finally
+                {
+                    Application.logMessageReceived -= CaptureBuildError;
+                }
+                if (build == null || buildErrors != 0)
+                    throw new Exception("Windows DLC build failed. Fix the errors in the Unity Console before exporting.");
+                string bundle = Path.Combine(work, "simulation.bundle");
+                string hash;
+                using (var input = File.OpenRead(bundle))
+                using (var sha = SHA256.Create())
+                    hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+                if (SceneIdentity.Create(scene).sceneSha256 != identity.sceneSha256)
+                    throw new Exception("Scene assets changed during export; export all platforms again.");
+                var manifest = new Manifest { unityVersion = Application.unityVersion, scene = scene, bundleSha256 = hash, sceneSha256 = identity.sceneSha256 };
+                using (var file = File.Create(staged))
+                using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+                {
+                    using (var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+                        writer.Write(JsonUtility.ToJson(manifest, true));
+                    var entry = zip.CreateEntry("simulation.bundle", System.IO.Compression.CompressionLevel.NoCompression);
+                    using var input = File.OpenRead(bundle);
+                    using var output = entry.Open();
+                    input.CopyTo(output);
+                }
+                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
+                    throw new Exception("ZIP exceeds the VRiMS 256 MiB upload limit.");
+                File.Copy(staged, destination, true);
+                Debug.Log("VRiMS Windows DLC exported: " + destination);
+            }
+            finally
+            {
+                PlayerSettings.SetScriptingBackend(target, backend);
+                PlayerSettings.SetManagedStrippingLevel(target, stripping);
+                if (File.Exists(staged)) File.Delete(staged);
+                if (Directory.Exists(work)) Directory.Delete(work, true);
+            }
+        }
+
+        [MenuItem("VRiMS/Export Open Scene as WebXR ZIP")]
+        public static void ExportWebXR()
+        {
+            string scene = SavedScene();
+            string destination = EditorUtility.SaveFilePanel("Export WebXR simulation", "", "WebXRSimulation", "zip");
+            if (string.IsNullOrEmpty(destination)) return;
+            ExportWebXRTo(scene, destination);
+        }
+
+        [MenuItem("VRiMS/Export Open Scene as Paired WebXR Quest Pico and Windows ZIP")]
+        public static void ExportPaired()
+        {
+            string scene = SavedScene();
+            string destination = EditorUtility.SaveFilePanel("Export paired simulation", "", "VRiMSPairedSimulation", "zip");
+            if (string.IsNullOrEmpty(destination)) return;
+            ExportPairedTo(scene, destination);
+        }
+
+        public static void ExportPairedTo(string scene, string destination)
+        {
+            string work = Path.Combine(Path.GetTempPath(), "vrims-pair-" + Guid.NewGuid());
+            string staged = destination + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(work);
+                var before = SceneIdentity.Create(scene);
+                string web = Path.Combine(work, "web.zip"), quest = Path.Combine(work, "quest.zip"), pico = Path.Combine(work, "pico.zip"), windows = Path.Combine(work, "windows.zip");
+                ExportWebXRTo(scene, web);
+                QuestExporter.ExportQuestDlcTo(scene, quest);
+                QuestExporter.ExportAndroidDlcTo(scene, pico, "android-pico-arm64");
+                ExportWindowsTo(scene, windows);
+                if (SceneIdentity.Create(scene).sceneSha256 != before.sceneSha256)
+                    throw new Exception("Scene dependencies changed between exports. Export the pair again.");
+                using (var output = ZipFile.Open(staged, ZipArchiveMode.Create))
+                {
+                    using (var input = ZipFile.OpenRead(web))
+                        foreach (var entry in input.Entries)
+                        {
+                            var copy = output.CreateEntry("WebXR/" + entry.FullName, System.IO.Compression.CompressionLevel.Optimal);
+                            using var source = entry.Open();
+                            using var target = copy.Open();
+                            source.CopyTo(target);
+                        }
+                    output.CreateEntryFromFile(quest, "QuestSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
+                    output.CreateEntryFromFile(pico, "PicoSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
+                    output.CreateEntryFromFile(windows, "WindowsSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
+                }
+                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
+                    throw new Exception("Paired ZIP exceeds the VRiMS 256 MiB upload limit.");
+                File.Copy(staged, destination, true);
+                Debug.Log("VRiMS paired simulation exported: " + destination);
+            }
+            finally
+            {
+                if (File.Exists(staged)) File.Delete(staged);
+                if (Directory.Exists(work)) Directory.Delete(work, true);
+            }
+        }
+
+        [MenuItem("VRiMS/Export Open Scene as Paired WebXR and Pico ZIP")]
+        public static void ExportPairedPico()
+        {
+            string scene = SavedScene();
+            string destination = EditorUtility.SaveFilePanel("Export paired WebXR and Pico simulation", "", "VRiMSPicoPairedSimulation", "zip");
+            if (string.IsNullOrEmpty(destination)) return;
+            ExportPairedPicoTo(scene, destination);
+        }
+
+        public static void ExportPairedPicoTo(string scene, string destination)
+        {
+            string work = Path.Combine(Path.GetTempPath(), "vrims-pico-pair-" + Guid.NewGuid());
+            string staged = destination + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(work);
+                var before = SceneIdentity.Create(scene);
+                string web = Path.Combine(work, "web.zip"), pico = Path.Combine(work, "pico.zip");
+                ExportWebXRTo(scene, web);
+                QuestExporter.ExportAndroidDlcTo(scene, pico, "android-pico-arm64");
+                if (SceneIdentity.Create(scene).sceneSha256 != before.sceneSha256)
+                    throw new Exception("Scene dependencies changed between exports. Export both platforms again.");
+                using (var output = ZipFile.Open(staged, ZipArchiveMode.Create))
+                {
+                    using (var input = ZipFile.OpenRead(web))
+                        foreach (var entry in input.Entries)
+                        {
+                            var copy = output.CreateEntry("WebXR/" + entry.FullName, System.IO.Compression.CompressionLevel.Optimal);
+                            using var source = entry.Open();
+                            using var target = copy.Open();
+                            source.CopyTo(target);
+                        }
+                    output.CreateEntryFromFile(pico, "PicoSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
+                }
+                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
+                    throw new Exception("Paired ZIP exceeds the VRiMS 256 MiB upload limit.");
+                File.Copy(staged, destination, true);
+                Debug.Log("VRiMS paired WebXR and Pico simulation exported: " + destination);
+            }
+            finally
+            {
+                if (File.Exists(staged)) File.Delete(staged);
+                if (Directory.Exists(work)) Directory.Delete(work, true);
+            }
+        }
+
+        public static void ExportWebXRTo(string scene, string destination)
+        {
+            ReplayExportPreflight.WarnIfUnverified();
+            if (UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.de-panther.webxr/package.json") == null)
+                throw new InvalidOperationException("Install WebXR Export and configure the WebXR loader, template and scene before exporting.");
+            string template = PlayerSettings.WebGL.template ?? string.Empty;
+            if (template.IndexOf("WebXR", StringComparison.OrdinalIgnoreCase) < 0)
+                throw new InvalidOperationException(
+                    "The WebGL template '" + template + "' has no WebXR glue. Run VRiMS > Setup Developer Project, or select Project Settings > Player > WebGL > Resolution and Presentation > WebGL Template > WebXRFullView2020 before exporting.");
+            string work = Path.Combine(Path.GetTempPath(), "vrims-webxr-" + Guid.NewGuid());
+            string staged = destination + ".tmp";
+            var original = PlayerSettings.WebGL.exceptionSupport;
+            var originalCaching = PlayerSettings.WebGL.dataCaching;
+            var identity = SceneIdentity.Create(scene);
+            try
+            {
+                Directory.CreateDirectory(work);
+                PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.FullWithStacktrace;
+                PlayerSettings.WebGL.dataCaching = false;
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                    scenes = new[] { scene },
+                    target = BuildTarget.WebGL,
+                    locationPathName = work,
+                    extraScriptingDefines = new[] { "VRIMS_CREATOR_BUILD" },
+                    options = BuildOptions.None
+                });
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new Exception("WebXR build failed: " + report.summary.result);
+                if (!File.Exists(Path.Combine(work, "index.html")))
+                    throw new Exception("WebXR export is missing index.html.");
+                if (SceneIdentity.Create(scene).sceneSha256 != identity.sceneSha256)
+                    throw new Exception("Scene assets changed during export; export both platforms again.");
+                File.WriteAllText(Path.Combine(work, "vrims-scene.json"), JsonUtility.ToJson(identity, true));
+                ZipFile.CreateFromDirectory(work, staged, System.IO.Compression.CompressionLevel.Optimal, false);
+                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
+                    throw new Exception("ZIP exceeds the VRiMS 256 MiB upload limit.");
+                File.Copy(staged, destination, true);
+                Debug.Log("VRiMS WebXR ZIP exported: " + destination);
+            }
+            finally
+            {
+                PlayerSettings.WebGL.exceptionSupport = original;
+                PlayerSettings.WebGL.dataCaching = originalCaching;
+                if (File.Exists(staged)) File.Delete(staged);
+                if (Directory.Exists(work)) Directory.Delete(work, true);
+            }
+        }
+
+        private static string SavedScene()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.isDirty || string.IsNullOrEmpty(scene.path))
+                throw new InvalidOperationException("Save the simulation scene before exporting.");
+            if (Application.unityVersion != "6000.3.10f1")
+                throw new InvalidOperationException("Use Unity 6000.3.10f1 for this VRiMS player version.");
+            return scene.path;
+        }
+    }
+}
