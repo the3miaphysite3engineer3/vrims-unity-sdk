@@ -124,7 +124,7 @@ namespace VRiMS.Developer.Editor
             string destination = EditorUtility.SaveFilePanel("Build Quest APK", "", "vrims-quest", "apk");
             if (string.IsNullOrEmpty(destination)) return;
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
-                throw new InvalidOperationException("Switch Unity to Android, wait for reimport, then activate Creator before building the Quest APK.");
+                throw new InvalidOperationException("Switch Unity to Android and wait for reimport before building the Quest APK. If the project uses Creator, activate its licence first.");
             EnsureAndroidXr();
             var target = NamedBuildTarget.Android;
             var previousTarget = EditorUserBuildSettings.activeBuildTarget;

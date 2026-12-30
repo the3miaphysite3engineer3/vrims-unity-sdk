@@ -1,12 +1,29 @@
 # VRiMS developer starter
 
-This package gives a completely fresh Unity project the VRiMS simulation exporters and everything they depend on: the ORamaVR and OpenUPM package registries, ORamaVR Creator, WebXR Export, the Universal Render Pipeline and the XR loader configuration. ORamaVR software and credentials are never bundled — each developer installs and activates Creator with their own ORamaVR account.
+This package provides Unity setup and exporters for VRiMS. Choose either a standard OpenXR project or an ORamaVR Creator/MAGES project. ORamaVR software and credentials are never bundled.
 
-## From-scratch setup
+## Standard OpenXR projects (no MAGES)
+
+1. Install Unity 6000.3.10f1 with Windows, WebGL and Android Build Support, including the Android SDK, NDK and OpenJDK. Install Git.
+2. In a new or existing Unity project, choose **Window > Package Manager > + > Add package from git URL** and enter `https://github.com/the3miaphysite3engineer3/vrims-unity-sdk.git#v0.2.8`.
+3. Choose **VRiMS > Setup Standard OpenXR Project**. If it adds packages, wait for Unity to finish importing and run it again. It configures Unity OpenXR, XR Interaction Toolkit, URP, WebXR Export, and the Windows/Android OpenXR and WebGL WebXR loaders. It does not install Creator or require an ORamaVR account. Existing vendor loaders are reported for review rather than replaced.
+4. Author and save the scene, including the simulation, interactions, target-specific input and WebXR support. For a standalone headset player, choose the matching **VRiMS > OpenXR Profiles** command. Pico additionally needs the separately installed and enabled PICO OpenXR SDK. Quest and Pico share Android settings: resolve conflicting enabled vendor features before switching. SteamVR uses the Windows OpenXR player and DLC.
+5. Select **VRiMS > Export Open Scene as Paired WebXR Quest Pico and Windows ZIP**. Upload this ZIP to the assigned VRiMS simulation request for review. Individual Windows, Quest, WebXR and paired WebXR/Pico export menus are also available.
+
+| Delivery | Exported content | Additional runtime requirement |
+| --- | --- | --- |
+| WebXR | WebGL player and WebXR template | Scene-specific browser input and replay adapter |
+| Quest | Android asset bundle | Compatible Quest base player and Meta OpenXR configuration |
+| Pico | Android asset bundle | Compatible Pico base player and PICO OpenXR configuration |
+| Windows / SteamVR | Windows asset bundle | Compatible Windows player; SteamVR runtime and controllers for VR |
+
+The paired exporter uses one saved scene and checks its source fingerprint across outputs. It does not create all platform players, convert a desktop/XR rig into WebXR, or automatically record and replay instruments or surgical actions. Build a compatible player containing the scene's managed code, wire scene-specific recording and replay, and test each target. Source fingerprints cannot prove identical binaries or runtime behavior. The standard OpenXR setup does not remove MAGES from a project that already has it.
+
+## ORamaVR Creator/MAGES setup
 
 1. Install **Unity 6000.3.10f1** through Unity Hub with **Windows Build Support** and **WebGL Build Support** (add **Android Build Support** with Android SDK & NDK Tools and OpenJDK if you will use the Quest menu items).
 2. Create a new Unity project (any template).
-3. In Unity choose **Window > Package Manager > + > Add package from git URL**, and enter `https://github.com/the3miaphysite3engineer3/vrims-unity-sdk.git#v0.2.7`. Git must be installed. Alternatively, extract the downloadable ZIP outside the project, choose **Add package from disk**, and select `developer-sdk/package.json`.
+3. In Unity choose **Window > Package Manager > + > Add package from git URL**, and enter `https://github.com/the3miaphysite3engineer3/vrims-unity-sdk.git#v0.2.8`. Git must be installed. Alternatively, extract the downloadable ZIP outside the project, choose **Add package from disk**, and select `developer-sdk/package.json`.
 4. Run **VRiMS > Setup Developer Project**. On the first run it writes the scoped registries (`npm-registry.oramavr.com`, `package.openupm.com`) and the Creator, OpenXR, WebXR and URP package versions into the manifest; Unity then downloads them. When the import finishes, run the menu item again — everything else is automatic: a Universal Render Pipeline asset is created and assigned, Linear colour space is set on empty projects, the WebXR WebGL templates are copied into the project and WebXRFullView2020 selected, TextMesh Pro essential resources are imported, XR Plug-in Management is initialized with the WebXR loader (WebGL) and OpenXR (Windows and Android) enabled, and the Empty Creator Scene sample is placed under `Assets/Samples`. The report lists anything that could not be done, with the exact menu path.
 5. Sign in at **ORamaVR Creator > Panel** with your own ORamaVR account to activate the Creator licence — the only step that must stay manual, because it is account-bound. Open the Empty Creator Scene sample and export. See the [official installation guide](https://creator-docs.oramavr.com/en/latest/getting_started/installation_guide/) for account setup.
 

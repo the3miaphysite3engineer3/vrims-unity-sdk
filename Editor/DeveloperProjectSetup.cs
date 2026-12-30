@@ -125,7 +125,7 @@ namespace VRiMS.Developer.Editor
             ImportTextMeshProEssentials(lines);
             ConfigureOpenXrPlugInManagement(lines);
             lines.Add("");
-            lines.Add("Standard OpenXR project configured. No ORamaVR Creator licence is required. Export simulations with VRiMS > Export Open Scene as Windows DLC / Quest DLC / WebXR ZIP.");
+            lines.Add("Standard OpenXR project configured. No ORamaVR Creator licence is required. Use VRiMS > Export Open Scene as Paired WebXR Quest Pico and Windows ZIP for all four targets. The scene still needs compatible player, input and replay integration.");
             return string.Join("\n", lines);
         }
 
@@ -151,7 +151,7 @@ namespace VRiMS.Developer.Editor
             lines.Add(modulesAdded > 0
                 ? "[OK] Added " + modulesAdded + " missing built-in Unity module packages."
                 : "[OK] Built-in Unity modules present.");
-            text = EnsureRegistries(text, lines);
+            text = EnsureRegistries(text, lines, false);
             if (text != original)
             {
                 File.WriteAllText(manifestPath, text);
@@ -186,6 +186,7 @@ namespace VRiMS.Developer.Editor
                 EnsureTargetSettings(lines, containerType, container, BuildTargetGroup.Standalone, OpenXrLoaderPath, OpenXrLoaderGuid, "OpenXR");
                 EnsureTargetSettings(lines, containerType, container, BuildTargetGroup.Android, OpenXrLoaderPath, OpenXrLoaderGuid, "OpenXR");
                 EnsureTargetSettings(lines, containerType, container, BuildTargetGroup.WebGL, WebXrLoaderPath, WebXrLoaderGuid, "WebXR Export");
+                InitializeOpenXrFeatures(lines);
             }
             catch (Exception e)
             {
@@ -273,17 +274,17 @@ namespace VRiMS.Developer.Editor
             return text;
         }
 
-        static string EnsureRegistries(string text, List<string> lines)
+        static string EnsureRegistries(string text, List<string> lines, bool includeOrama = true)
         {
             bool hasOrama = text.Contains(OramaRegistryUrl);
             bool hasOpenUpm = text.Contains(OpenUpmUrl);
-            if (hasOrama && hasOpenUpm)
+            if ((!includeOrama || hasOrama) && hasOpenUpm)
             {
-                lines.Add("[OK] ORamaVR and OpenUPM scoped registries already present.");
+                lines.Add(includeOrama ? "[OK] ORamaVR and OpenUPM scoped registries already present." : "[OK] OpenUPM scoped registry already present.");
                 return text;
             }
             var blocks = new List<string>();
-            if (!hasOrama)
+            if (includeOrama && !hasOrama)
             {
                 blocks.Add(
                     "    {\n" +
@@ -617,12 +618,23 @@ namespace VRiMS.Developer.Editor
                 EnsureTargetSettings(lines, containerType, container, BuildTargetGroup.WebGL, WebXrLoaderPath, WebXrLoaderGuid, "WebXR Export");
                 EnsureTargetSettings(lines, containerType, container, BuildTargetGroup.Standalone, OpenXrLoaderPath, OpenXrLoaderGuid, "OpenXR");
                 EnsureTargetSettings(lines, containerType, container, BuildTargetGroup.Android, OpenXrLoaderPath, OpenXrLoaderGuid, "OpenXR");
+                InitializeOpenXrFeatures(lines);
                 lines.Add("[INFO] Choose and validate the OpenXR feature and interaction profiles for the target headset; setup does not replace an existing headset configuration.");
             }
             catch (Exception e)
             {
                 lines.Add("[TODO] XR Plug-in Management could not be configured (" + e.Message + "). Open Project Settings > XR Plug-in Management once, then run VRiMS > Setup Developer Project again.");
             }
+        }
+
+        static void InitializeOpenXrFeatures(List<string> lines)
+        {
+            // OpenXR keeps its own feature settings separate from XR management.
+            // They must exist before BuildPipeline starts its preprocess hooks.
+            UnityEditor.XR.OpenXR.Features.FeatureHelpers.RefreshFeatures(BuildTargetGroup.Standalone);
+            UnityEditor.XR.OpenXR.Features.FeatureHelpers.RefreshFeatures(BuildTargetGroup.Android);
+            AssetDatabase.SaveAssets();
+            lines.Add("[OK] OpenXR feature settings initialized for Windows and Android.");
         }
 
         static void EnsureTargetSettings(List<string> lines, Type containerType, object container, BuildTargetGroup group, string loaderPath, string loaderGuid, string label)

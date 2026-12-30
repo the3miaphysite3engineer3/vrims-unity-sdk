@@ -226,7 +226,7 @@ namespace VRiMS.Developer.Editor
                     scenes = new[] { scene },
                     target = BuildTarget.WebGL,
                     locationPathName = work,
-                    extraScriptingDefines = new[] { "VRIMS_CREATOR_BUILD" },
+                    extraScriptingDefines = CreatorBuildDefines(),
                     options = BuildOptions.None
                 });
                 if (report.summary.result != BuildResult.Succeeded)
@@ -259,6 +259,12 @@ namespace VRiMS.Developer.Editor
             if (Application.unityVersion != "6000.3.10f1")
                 throw new InvalidOperationException("Use Unity 6000.3.10f1 for this VRiMS player version.");
             return scene.path;
+        }
+
+        internal static string[] CreatorBuildDefines()
+        {
+            return UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.oramavr.mages.core/package.json") != null
+                ? new[] { "VRIMS_CREATOR_BUILD" } : Array.Empty<string>();
         }
     }
 }
