@@ -79,9 +79,10 @@ namespace VRiMS.Developer.Editor
                 {
                     Application.logMessageReceived -= log.Capture;
                 }
-                // Unity's result and the Creator licence decide; other error-level messages are reported, not hidden.
-                if (build == null || log.CreatorInactive)
-                    throw new Exception("Quest DLC build failed. Install Android Build Support (with Android SDK & NDK Tools) for Unity 6000.3.10f1 via Unity Hub, fix the errors Unity logged, and export again.\n" + log.Summary);
+                // Unity can still return a manifest after logging build errors.
+                if (build == null || log.CreatorInactive || log.Errors.Count != 0)
+                    throw new Exception((platform == "android-pico-arm64" ? "Pico" : "Quest") + " DLC build failed or logged errors. Check the Unity Console and Android Build Support, fix the errors and export again.");
+                SimulationExporter.RequireSuccessfulBundleBuild(build, platform == "android-pico-arm64" ? "Pico" : "Quest", work, BuildTarget.Android);
                 string bundle = Path.Combine(work, "simulation.bundle");
                 string hash;
                 using (var input = File.OpenRead(bundle))
@@ -177,9 +178,8 @@ namespace VRiMS.Developer.Editor
             }
         }
 
-        /// <summary>Collects error-level messages logged during a build. Unity logs non-fatal
-        /// errors in builds that succeed, so a guard that fails on any of them discards a
-        /// finished artifact; one that fails silently forces a rebuild to learn why.</summary>
+        /// <summary>Collects error-level messages logged during a build so a partial
+        /// artifact is not silently published when Unity returns a manifest.</summary>
         sealed class BuildLog
         {
             public readonly List<string> Errors = new List<string>();

@@ -66,6 +66,7 @@ namespace VRiMS.Developer.Editor
                 }
                 if (build == null || buildErrors != 0)
                     throw new Exception("Windows DLC build failed. Fix the errors in the Unity Console before exporting.");
+                RequireSuccessfulBundleBuild(build, "Windows", work, BuildTarget.StandaloneWindows64);
                 string bundle = Path.Combine(work, "simulation.bundle");
                 string hash;
                 using (var input = File.OpenRead(bundle))
@@ -265,6 +266,32 @@ namespace VRiMS.Developer.Editor
         {
             return UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.oramavr.mages.core/package.json") != null
                 ? new[] { "VRIMS_CREATOR_BUILD" } : Array.Empty<string>();
+        }
+
+        internal static void RequireSuccessfulBundleBuild(AssetBundleManifest manifest, string platform, string outputDirectory, BuildTarget target)
+        {
+            // Unity can return a manifest and write a bundle even when its asset
+            // bundle BuildReport says Failure. Never publish that partial result.
+            if (manifest == null)
+                throw new InvalidOperationException(platform + " DLC build returned no asset-bundle manifest.");
+            var report = BuildReport.GetLatestReport();
+            RequireSuccessfulBundleReport(report, platform, outputDirectory, target);
+        }
+
+        internal static void RequireSuccessfulBundleReport(BuildReport report, string platform, string outputDirectory, BuildTarget target)
+        {
+            if (report == null)
+                throw new InvalidOperationException(platform + " DLC build produced no Unity build report; export was stopped.");
+            string reportedPath = report.summary.outputPath;
+            var pathComparison = Application.platform == RuntimePlatform.WindowsEditor ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (string.IsNullOrEmpty(reportedPath) ||
+                !string.Equals(Path.GetFullPath(reportedPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    Path.GetFullPath(outputDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), pathComparison) ||
+                report.summary.platform != target)
+                throw new InvalidOperationException(platform + " DLC build report does not match the current output and target; export was stopped.");
+            if (report.summary.result != BuildResult.Succeeded || report.summary.totalErrors != 0)
+                throw new InvalidOperationException(platform + " DLC build report is " + report.summary.result +
+                    " with " + report.summary.totalErrors + " error(s). Fix the Unity build errors and export again.");
         }
     }
 }
