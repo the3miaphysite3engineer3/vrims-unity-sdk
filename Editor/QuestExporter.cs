@@ -89,9 +89,10 @@ namespace VRiMS.Developer.Editor
                 using (var input = File.OpenRead(bundle))
                 using (var sha = SHA256.Create())
                     hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
-                if (SceneIdentity.Create(scene).sceneSha256 != identity.sceneSha256)
-                    throw new Exception("Scene assets changed during export; export both platforms again.");
-                var manifest = new Manifest { platform = platform, unityVersion = Application.unityVersion, scene = scene, bundleSha256 = hash, sceneSha256 = identity.sceneSha256 };
+                var after = SceneIdentity.Create(scene);
+                if (after.SceneSha256 != identity.SceneSha256)
+                    throw new Exception("Scene assets changed during export (" + SceneIdentity.DescribeChanges(identity, after) + "); export both platforms again.");
+                var manifest = new Manifest { platform = platform, unityVersion = Application.unityVersion, scene = scene, bundleSha256 = hash, sceneSha256 = identity.SceneSha256 };
                 using (var file = File.Create(staged))
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
                 {
@@ -102,8 +103,8 @@ namespace VRiMS.Developer.Editor
                     using var output = entry.Open();
                     input.CopyTo(output);
                 }
-                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
-                    throw new Exception("ZIP exceeds the VRiMS 256 MiB upload limit.");
+                if (new FileInfo(staged).Length > SimulationExporter.MaxUploadBytes)
+                    throw new Exception((platform == "android-pico-arm64" ? "Pico" : "Quest") + " ZIP is " + SimulationExporter.Size(staged) + ", above the VRiMS 5 GiB upload limit.");
                 File.Copy(staged, destination, true);
                 Debug.Log("VRiMS Quest DLC exported: " + destination + ". " + log.Summary.Split('\n')[0]);
             }
