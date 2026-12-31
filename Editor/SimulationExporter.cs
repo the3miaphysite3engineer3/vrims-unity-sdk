@@ -23,6 +23,9 @@ namespace VRiMS.Developer.Editor
             public string sceneSha256;
         }
 
+        // Mirrors the VRiMS upload limit for one ZIP and for each native package inside it.
+        internal const long MaxUploadBytes = 5L << 30;
+
         [MenuItem("VRiMS/Export Open Scene as Windows DLC")]
         public static void ExportWindows()
         {
@@ -73,9 +76,10 @@ namespace VRiMS.Developer.Editor
                 using (var input = File.OpenRead(bundle))
                 using (var sha = SHA256.Create())
                     hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
-                if (SceneIdentity.Create(scene).sceneSha256 != identity.sceneSha256)
-                    throw new Exception("Scene assets changed during export; export all platforms again.");
-                var manifest = new Manifest { unityVersion = Application.unityVersion, scene = scene, bundleSha256 = hash, sceneSha256 = identity.sceneSha256 };
+                var after = SceneIdentity.Create(scene);
+                if (after.SceneSha256 != identity.SceneSha256)
+                    throw new Exception("Scene assets changed during export (" + SceneIdentity.DescribeChanges(identity, after) + "); export all platforms again.");
+                var manifest = new Manifest { unityVersion = Application.unityVersion, scene = scene, bundleSha256 = hash, sceneSha256 = identity.SceneSha256 };
                 using (var file = File.Create(staged))
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
                 {
@@ -86,8 +90,8 @@ namespace VRiMS.Developer.Editor
                     using var output = entry.Open();
                     input.CopyTo(output);
                 }
-                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
-                    throw new Exception("ZIP exceeds the VRiMS 256 MiB upload limit.");
+                if (new FileInfo(staged).Length > MaxUploadBytes)
+                    throw new Exception("Windows ZIP is " + Size(staged) + ", above the VRiMS 5 GiB upload limit.");
                 File.Copy(staged, destination, true);
                 Debug.Log("VRiMS Windows DLC exported: " + destination);
             }
@@ -131,8 +135,9 @@ namespace VRiMS.Developer.Editor
                 QuestExporter.ExportQuestDlcTo(scene, quest);
                 QuestExporter.ExportAndroidDlcTo(scene, pico, "android-pico-arm64");
                 ExportWindowsTo(scene, windows);
-                if (SceneIdentity.Create(scene).sceneSha256 != before.sceneSha256)
-                    throw new Exception("Scene dependencies changed between exports. Export the pair again.");
+                var after = SceneIdentity.Create(scene);
+                if (after.SceneSha256 != before.SceneSha256)
+                    throw new Exception("Scene dependencies changed between exports (" + SceneIdentity.DescribeChanges(before, after) + "). Export the pair again.");
                 using (var output = ZipFile.Open(staged, ZipArchiveMode.Create))
                 {
                     using (var input = ZipFile.OpenRead(web))
@@ -147,8 +152,9 @@ namespace VRiMS.Developer.Editor
                     output.CreateEntryFromFile(pico, "PicoSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
                     output.CreateEntryFromFile(windows, "WindowsSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
                 }
-                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
-                    throw new Exception("Paired ZIP exceeds the VRiMS 256 MiB upload limit.");
+                if (new FileInfo(staged).Length > MaxUploadBytes)
+                    throw new Exception("Paired ZIP is " + Size(staged) + ", above the VRiMS 5 GiB upload limit (WebXR " + Size(web) +
+                        ", Quest " + Size(quest) + ", Pico " + Size(pico) + ", Windows " + Size(windows) + "). Export fewer platforms together or reduce the scene's assets.");
                 File.Copy(staged, destination, true);
                 Debug.Log("VRiMS paired simulation exported: " + destination);
             }
@@ -179,8 +185,9 @@ namespace VRiMS.Developer.Editor
                 string web = Path.Combine(work, "web.zip"), pico = Path.Combine(work, "pico.zip");
                 ExportWebXRTo(scene, web);
                 QuestExporter.ExportAndroidDlcTo(scene, pico, "android-pico-arm64");
-                if (SceneIdentity.Create(scene).sceneSha256 != before.sceneSha256)
-                    throw new Exception("Scene dependencies changed between exports. Export both platforms again.");
+                var after = SceneIdentity.Create(scene);
+                if (after.SceneSha256 != before.SceneSha256)
+                    throw new Exception("Scene dependencies changed between exports (" + SceneIdentity.DescribeChanges(before, after) + "). Export both platforms again.");
                 using (var output = ZipFile.Open(staged, ZipArchiveMode.Create))
                 {
                     using (var input = ZipFile.OpenRead(web))
@@ -193,8 +200,8 @@ namespace VRiMS.Developer.Editor
                         }
                     output.CreateEntryFromFile(pico, "PicoSimulation.zip", System.IO.Compression.CompressionLevel.NoCompression);
                 }
-                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
-                    throw new Exception("Paired ZIP exceeds the VRiMS 256 MiB upload limit.");
+                if (new FileInfo(staged).Length > MaxUploadBytes)
+                    throw new Exception("Paired ZIP is " + Size(staged) + ", above the VRiMS 5 GiB upload limit (WebXR " + Size(web) + ", Pico " + Size(pico) + "). Reduce the scene's assets.");
                 File.Copy(staged, destination, true);
                 Debug.Log("VRiMS paired WebXR and Pico simulation exported: " + destination);
             }
@@ -205,9 +212,27 @@ namespace VRiMS.Developer.Editor
             }
         }
 
+        // AR Foundation temporarily moves these Resources assets during player builds.
+        // A stale destination causes the move to fail while Unity still reports success.
+        internal static void RequireClearSimulationStaging(string assets)
+        {
+            foreach (var source in new[] {
+                "XR/Resources/XRSimulationRuntimeSettings.asset",
+                "XR/UserSimulationSettings/Resources/XRSimulationPreferences.asset"
+            })
+            {
+                var temporary = "XR/Temp/" + Path.GetFileName(source);
+                if (File.Exists(Path.Combine(assets, source)) && File.Exists(Path.Combine(assets, temporary)))
+                    throw new InvalidOperationException(
+                        $"XR Simulation staging conflict between Assets/{source} and Assets/{temporary}. " +
+                        "Compare the assets and their references, then archive the stale temporary asset and its .meta outside Assets before exporting.");
+            }
+        }
+
         public static void ExportWebXRTo(string scene, string destination)
         {
             RequireCanonicalProjectPath();
+            RequireClearSimulationStaging(Application.dataPath);
             ReplayExportPreflight.WarnIfUnverified();
             if (UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.de-panther.webxr/package.json") == null)
                 throw new InvalidOperationException("Install WebXR Export and configure the WebXR loader, template and scene before exporting.");
@@ -236,12 +261,13 @@ namespace VRiMS.Developer.Editor
                     throw new Exception("WebXR build failed: " + report.summary.result);
                 if (!File.Exists(Path.Combine(work, "index.html")))
                     throw new Exception("WebXR export is missing index.html.");
-                if (SceneIdentity.Create(scene).sceneSha256 != identity.sceneSha256)
-                    throw new Exception("Scene assets changed during export; export both platforms again.");
-                File.WriteAllText(Path.Combine(work, "vrims-scene.json"), JsonUtility.ToJson(identity, true));
+                var after = SceneIdentity.Create(scene);
+                if (after.SceneSha256 != identity.SceneSha256)
+                    throw new Exception("Scene assets changed during export (" + SceneIdentity.DescribeChanges(identity, after) + "); export both platforms again.");
+                File.WriteAllText(Path.Combine(work, "vrims-scene.json"), JsonUtility.ToJson(identity.Manifest, true));
                 ZipFile.CreateFromDirectory(work, staged, System.IO.Compression.CompressionLevel.Optimal, false);
-                if (new FileInfo(staged).Length > 256L * 1024 * 1024)
-                    throw new Exception("ZIP exceeds the VRiMS 256 MiB upload limit.");
+                if (new FileInfo(staged).Length > MaxUploadBytes)
+                    throw new Exception("WebXR ZIP is " + Size(staged) + ", above the VRiMS 5 GiB upload limit.");
                 File.Copy(staged, destination, true);
                 Debug.Log("VRiMS WebXR ZIP exported: " + destination);
             }
@@ -284,6 +310,14 @@ namespace VRiMS.Developer.Editor
                 return System.Text.RegularExpressions.Regex.IsMatch(args[i + 1], @"(?:^|[\\/])[^\\/]*~[0-9]+(?:[\\/]|$)");
             }
             return false;
+        }
+
+        // GiB with two decimals from 1 GiB up, whole MiB below, so an over-limit
+        // message can say what weighs what.
+        internal static string Size(string path)
+        {
+            long bytes = new FileInfo(path).Length;
+            return bytes >= (1L << 30) ? (bytes / 1073741824.0).ToString("F2") + " GiB" : ((bytes + 524288) / 1048576) + " MiB";
         }
 
         internal static void RequireSuccessfulBundleBuild(AssetBundleManifest manifest, string platform, string outputDirectory, BuildTarget target)
