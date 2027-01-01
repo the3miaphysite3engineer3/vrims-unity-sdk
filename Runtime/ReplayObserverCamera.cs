@@ -38,6 +38,9 @@ namespace VRiMS.Replay
             observer = obj.AddComponent<Camera>();
             observer.CopyFrom(source);
             observer.stereoTargetEye = StereoTargetEyeMask.None;
+            observer.cullingMask |= 1; // SDK pose markers are on the Default layer.
+            observer.targetTexture = null;
+            observer.rect = new Rect(0, 0, 1, 1);
             observer.depth = 1000f;
             observer.tag = "Untagged";
             observer.nearClipPlane = .03f;

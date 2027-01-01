@@ -39,7 +39,6 @@ namespace VRiMS.Developer.Editor
         public static void ExportWindowsTo(string scene, string destination)
         {
             RequireCanonicalProjectPath();
-            ReplayExportPreflight.WarnIfUnverified();
             string work = Path.Combine(Path.GetTempPath(), "vrims-export-" + Guid.NewGuid());
             string staged = destination + ".tmp";
             var target = NamedBuildTarget.Standalone;
@@ -314,17 +313,13 @@ namespace VRiMS.Developer.Editor
         {
             RequireCanonicalProjectPath();
             RequireClearSimulationStaging(Application.dataPath);
-            ReplayExportPreflight.WarnIfUnverified();
             if (UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.de-panther.webxr/package.json") == null)
                 throw new InvalidOperationException("Install WebXR Export and configure the WebXR loader, template and scene before exporting.");
             string template = PlayerSettings.WebGL.template ?? string.Empty;
             if (template.IndexOf("WebXR", StringComparison.OrdinalIgnoreCase) < 0)
                 throw new InvalidOperationException(
                     "The WebGL template '" + template + "' has no WebXR glue. Run VRiMS > Setup Developer Project, or select Project Settings > Player > WebGL > Resolution and Presentation > WebGL Template > WebXRFullView2020 before exporting.");
-            // Ensure the VRiMS replay controls are present in the template.
-            string templateRoot = Path.Combine(Application.dataPath, "WebGLTemplates", "WebXRFullView2020");
-            if (Directory.Exists(templateRoot) && !File.Exists(Path.Combine(templateRoot, "TemplateData", "vrims-replay-controls.js")))
-                throw new InvalidOperationException("The WebXR template is missing vrims-replay-controls.js. Run VRiMS > Setup Developer Project to install the replay controls.");
+            ReplayExportPreflight.RequireTemplate(template);
             string work = Path.Combine(Path.GetTempPath(), "vrims-webxr-" + Guid.NewGuid());
             string staged = destination + ".tmp";
             var original = PlayerSettings.WebGL.exceptionSupport;
@@ -346,6 +341,8 @@ namespace VRiMS.Developer.Editor
                     throw new Exception("WebXR build failed: " + report.summary.result);
                 if (!File.Exists(Path.Combine(work, "index.html")))
                     throw new Exception("WebXR export is missing index.html.");
+                ReplayExportPreflight.RequireControls(work);
+                ReplayExportPreflight.RequireCompiledBridge(work);
                 var after = SceneIdentity.Create(scene);
                 if (after.SceneSha256 != identity.SceneSha256)
                     throw new Exception("Scene assets changed during export (" + SceneIdentity.DescribeChanges(identity, after) + "); export both platforms again.");

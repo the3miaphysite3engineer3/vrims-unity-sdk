@@ -59,7 +59,6 @@ namespace VRiMS.Developer.Editor
             if (platform != Platform && platform != "android-pico-arm64")
                 throw new ArgumentException("Unknown Android DLC platform", nameof(platform));
             string targetName = platform == Platform ? "Quest" : "Pico";
-            ReplayExportPreflight.WarnIfUnverified();
             string work = Path.Combine(Path.GetTempPath(), "vrims-android-" + Guid.NewGuid());
             string staged = destination + ".tmp";
             var previousTarget = EditorUserBuildSettings.activeBuildTarget;
