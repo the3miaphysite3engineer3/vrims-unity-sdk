@@ -129,6 +129,7 @@ namespace VRiMS.Developer.Editor
             if (string.IsNullOrEmpty(destination)) return;
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
                 throw new InvalidOperationException("Switch Unity to Android and wait for reimport before building the Quest APK. If the project uses Creator, activate its licence first.");
+            SimulationExporter.RequireClearSimulationStaging(Application.dataPath);
             EnsureAndroidXr();
             var target = NamedBuildTarget.Android;
             var previousTarget = EditorUserBuildSettings.activeBuildTarget;

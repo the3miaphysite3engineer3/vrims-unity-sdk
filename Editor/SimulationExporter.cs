@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -216,17 +217,97 @@ namespace VRiMS.Developer.Editor
         // A stale destination causes the move to fail while Unity still reports success.
         internal static void RequireClearSimulationStaging(string assets)
         {
+            if (BuildPipeline.isBuildingPlayer)
+                throw new InvalidOperationException("Wait for the current player build to finish before exporting.");
+
+            var stale = new List<string>();
             foreach (var source in new[] {
                 "XR/Resources/XRSimulationRuntimeSettings.asset",
                 "XR/UserSimulationSettings/Resources/XRSimulationPreferences.asset"
             })
             {
                 var temporary = "XR/Temp/" + Path.GetFileName(source);
-                if (File.Exists(Path.Combine(assets, source)) && File.Exists(Path.Combine(assets, temporary)))
-                    throw new InvalidOperationException(
-                        $"XR Simulation staging conflict between Assets/{source} and Assets/{temporary}. " +
-                        "Compare the assets and their references, then archive the stale temporary asset and its .meta outside Assets before exporting.");
+                var active = Path.Combine(assets, source);
+                var path = Path.Combine(assets, temporary);
+                if (!File.Exists(active) || !File.Exists(path)) continue;
+
+                // Check both pairs before moving either. Only the class label can change
+                // when Unity upgrades the same serialized settings to a newer version.
+                var guid = SettingsGuid(path);
+                var activeGuid = SettingsGuid(active);
+                if (guid == null || activeGuid == null || guid == activeGuid ||
+                    AssetDatabase.GUIDToAssetPath(guid) != "Assets/" + temporary ||
+                    AssetDatabase.GUIDToAssetPath(activeGuid) != "Assets/" + source ||
+                    SettingsText(path) != SettingsText(active) ||
+                    File.ReadAllText(path + ".meta").Replace("\nguid: " + guid, "\nguid: " + activeGuid).Replace("\r\n", "\n") !=
+                    File.ReadAllText(active + ".meta").Replace("\r\n", "\n"))
+                    throw StagingConflict(source, temporary, "Settings or metadata differ or cannot be verified.");
+                var reference = FindSettingsReference(assets, "Assets/" + temporary, guid);
+                if (reference != null)
+                    throw StagingConflict(source, temporary, "Temporary settings referenced by " + reference + ".");
+                stale.Add(path);
             }
+            if (stale.Count == 0) return;
+
+            var backup = Path.Combine(Directory.GetParent(assets).FullName, "VRiMS-XR-Backups", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(backup);
+            var moved = new Stack<string>();
+            try
+            {
+                foreach (var path in stale)
+                foreach (var file in new[] { path, path + ".meta" })
+                {
+                    File.Move(file, Path.Combine(backup, Path.GetFileName(file)));
+                    moved.Push(file);
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                foreach (var file in moved)
+                    File.Move(Path.Combine(backup, Path.GetFileName(file)), file);
+                throw new IOException("Cannot archive XR Simulation settings in " + backup, e);
+            }
+            Debug.Log("VRiMS archived duplicate XR Simulation settings and metadata in " + backup);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            foreach (var path in stale)
+                if (File.Exists(path) || File.Exists(path + ".meta"))
+                    throw new InvalidOperationException("XR Simulation staging was recreated during import. Check " + path);
+        }
+
+        static InvalidOperationException StagingConflict(string source, string temporary, string reason) =>
+            new InvalidOperationException($"XR Simulation staging conflict between Assets/{source} and Assets/{temporary}. " +
+                reason + " Compare both assets and their GUID references before moving either asset and its .meta outside Assets.");
+
+        static string SettingsGuid(string path)
+        {
+            if (!File.Exists(path + ".meta")) return null;
+            var match = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(path + ".meta"),
+                @"(?m)^guid: ([0-9a-f]{32})\r?$");
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        static string SettingsText(string path)
+        {
+            var text = File.ReadAllText(path).Replace("\r\n", "\n");
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (!text.StartsWith("%YAML ", StringComparison.Ordinal) || !text.Contains("\n  m_Name: " + name + "\n"))
+                throw new InvalidOperationException("Cannot verify XR Simulation settings in " + path);
+            return text.Replace("\n  m_EditorClassIdentifier: Unity.XR.Simulation::UnityEngine.XR.Simulation." + name + "\n",
+                "\n  m_EditorClassIdentifier: \n");
+        }
+
+        static string FindSettingsReference(string assets, string temporary, string guid)
+        {
+            // Unity tracks serialized references even for binary scenes and prefabs.
+            foreach (var path in AssetDatabase.GetAllAssetPaths())
+            {
+                if (path == temporary || AssetDatabase.IsValidFolder(path)) continue;
+                if (Array.IndexOf(AssetDatabase.GetDependencies(path, false), temporary) >= 0) return path;
+            }
+            var settings = Path.Combine(Directory.GetParent(assets).FullName, "ProjectSettings");
+            foreach (var file in Directory.EnumerateFiles(settings, "*", SearchOption.AllDirectories))
+                if (File.ReadAllText(file).IndexOf(guid, StringComparison.OrdinalIgnoreCase) >= 0) return file;
+            return null;
         }
 
         public static void ExportWebXRTo(string scene, string destination)
