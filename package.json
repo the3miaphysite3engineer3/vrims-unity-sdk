@@ -1,6 +1,6 @@
 {
   "name": "com.vrims.developer",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "displayName": "VRiMS Developer Tools",
   "description": "Standard OpenXR or ORamaVR Creator setup and paired WebXR, Quest, Pico, and Windows simulation export tools for VRiMS.",
   "unity": "6000.3",

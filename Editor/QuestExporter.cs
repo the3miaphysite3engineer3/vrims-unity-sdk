@@ -58,6 +58,7 @@ namespace VRiMS.Developer.Editor
             SimulationExporter.RequireCanonicalProjectPath();
             if (platform != Platform && platform != "android-pico-arm64")
                 throw new ArgumentException("Unknown Android DLC platform", nameof(platform));
+            string targetName = platform == Platform ? "Quest" : "Pico";
             ReplayExportPreflight.WarnIfUnverified();
             string work = Path.Combine(Path.GetTempPath(), "vrims-android-" + Guid.NewGuid());
             string staged = destination + ".tmp";
@@ -82,8 +83,8 @@ namespace VRiMS.Developer.Editor
                 }
                 // Unity can still return a manifest after logging build errors.
                 if (build == null || log.CreatorInactive || log.Errors.Count != 0)
-                    throw new Exception((platform == "android-pico-arm64" ? "Pico" : "Quest") + " DLC build failed or logged errors. Check the Unity Console and Android Build Support, fix the errors and export again.");
-                SimulationExporter.RequireSuccessfulBundleBuild(build, platform == "android-pico-arm64" ? "Pico" : "Quest", work, BuildTarget.Android);
+                    throw new Exception(targetName + " DLC build failed or logged errors. Check the Unity Console and Android Build Support, fix the errors and export again.");
+                SimulationExporter.RequireSuccessfulBundleBuild(build, targetName, work, BuildTarget.Android);
                 string bundle = Path.Combine(work, "simulation.bundle");
                 string hash;
                 using (var input = File.OpenRead(bundle))
@@ -104,9 +105,9 @@ namespace VRiMS.Developer.Editor
                     input.CopyTo(output);
                 }
                 if (new FileInfo(staged).Length > SimulationExporter.MaxUploadBytes)
-                    throw new Exception((platform == "android-pico-arm64" ? "Pico" : "Quest") + " ZIP is " + SimulationExporter.Size(staged) + ", above the VRiMS 5 GiB upload limit.");
+                    throw new Exception(targetName + " ZIP is " + SimulationExporter.Size(staged) + ", above the VRiMS 5 GiB upload limit.");
                 File.Copy(staged, destination, true);
-                Debug.Log("VRiMS Quest DLC exported: " + destination + ". " + log.Summary.Split('\n')[0]);
+                Debug.Log("VRiMS " + targetName + " DLC exported: " + destination + ". " + log.Summary.Split('\n')[0]);
             }
             finally
             {

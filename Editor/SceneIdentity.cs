@@ -118,16 +118,42 @@ namespace VRiMS.Developer.Editor
             using var file = new BinaryWriter(filed, Encoding.UTF8, true);
             writer.Write(path);
             file.Write(path);
-            AppendFile(writer, hashed, file, filed, sourcePath);
+            bool bundle = path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase)
+                && AssetDatabase.GetMainAssetTypeAtPath(path)?.FullName == "MAGES.Bundle";
+            AppendFile(writer, hashed, file, filed, sourcePath, bundle);
             if (meta != null) AppendFile(writer, hashed, file, filed, meta);
             file.Flush();
             filed.FlushFinalBlock();
             identity.Digests.Add(path, Hex(fileHash.Hash));
         }
 
-        static void AppendFile(BinaryWriter writer, Stream target, BinaryWriter file, Stream filed, string path)
+        // Creator saves its bundles when restoring scene graphs after a player build.
+        // Unity 6 folds the type field of older, wrapped module references onto one
+        // line. Preserve the complete reference, including its GUID and file ID.
+        static string BundleText(string yaml)
         {
-            using var input = File.OpenRead(path);
+            return System.Text.RegularExpressions.Regex.Replace(yaml.Replace("\r\n", "\n"),
+                @"(?m)^(  [A-Za-z0-9_]+Module: \{fileID: -?\d+, guid: [0-9a-f]{32},)\n    (type: \d+\})$", "$1 $2");
+        }
+
+        static Stream FingerprintInput(string path, bool bundle)
+        {
+            if (bundle)
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes.Length >= 6 && Encoding.ASCII.GetString(bytes, 0, 6) == "%YAML ")
+                {
+                    var utf8 = new UTF8Encoding(false, true);
+                    return new MemoryStream(utf8.GetBytes(BundleText(utf8.GetString(bytes))));
+                }
+                return new MemoryStream(bytes);
+            }
+            return File.OpenRead(path);
+        }
+
+        static void AppendFile(BinaryWriter writer, Stream target, BinaryWriter file, Stream filed, string path, bool bundle = false)
+        {
+            using var input = FingerprintInput(path, bundle);
             writer.Write(input.Length);
             file.Write(input.Length);
             writer.Flush();
