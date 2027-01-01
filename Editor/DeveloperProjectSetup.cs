@@ -427,6 +427,43 @@ namespace VRiMS.Developer.Editor
                     lines.Add("[WARN] Could not copy the WebXR templates (" + e.Message + "). Run Window > WebXR > Copy WebGLTemplates manually.");
                 }
             }
+            // Overlay the VRiMS replay controls so ghost replay works in WebXR builds.
+            string templateDir = Path.Combine(templatesDest, "WebXRFullView2020");
+            string templateDataDest = Path.Combine(templateDir, "TemplateData");
+            if (Directory.Exists(templateDir))
+            {
+                try
+                {
+                    string[] candidates = new[]
+                    {
+                        Path.Combine(Application.dataPath, "..", "developer-sdk", "TemplateData"),
+                        Path.Combine(Directory.GetParent(Application.dataPath).FullName, "developer-sdk", "TemplateData"),
+                    };
+                    string src = null;
+                    foreach (var c in candidates) { if (Directory.Exists(c)) { src = c; break; } }
+                    if (src != null && Directory.Exists(templateDataDest))
+                    {
+                        foreach (var f in new[] { "vrims-replay-controls.css", "vrims-replay-controls.js" })
+                        {
+                            string s = Path.Combine(src, f);
+                            if (File.Exists(s))
+                                File.Copy(s, Path.Combine(templateDataDest, f), true);
+                        }
+                        string idx = Path.Combine(src, "WebXRTemplate-index.html");
+                        if (File.Exists(idx))
+                            File.Copy(idx, Path.Combine(templateDir, "index.html"), true);
+                        lines.Add("[OK] VRiMS replay controls installed into the WebXR template.");
+                    }
+                    else
+                    {
+                        lines.Add("[WARN] VRiMS SDK TemplateData not found; replay controls not copied. Copy developer-sdk/TemplateData manually.");
+                    }
+                }
+                catch (Exception e)
+                {
+                    lines.Add("[WARN] Could not install VRiMS replay controls (" + e.Message + ").");
+                }
+            }
             try
             {
                 PlayerSettings.WebGL.template = "PROJECT:WebXRFullView2020";

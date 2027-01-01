@@ -321,6 +321,10 @@ namespace VRiMS.Developer.Editor
             if (template.IndexOf("WebXR", StringComparison.OrdinalIgnoreCase) < 0)
                 throw new InvalidOperationException(
                     "The WebGL template '" + template + "' has no WebXR glue. Run VRiMS > Setup Developer Project, or select Project Settings > Player > WebGL > Resolution and Presentation > WebGL Template > WebXRFullView2020 before exporting.");
+            // Ensure the VRiMS replay controls are present in the template.
+            string templateRoot = Path.Combine(Application.dataPath, "WebGLTemplates", "WebXRFullView2020");
+            if (Directory.Exists(templateRoot) && !File.Exists(Path.Combine(templateRoot, "TemplateData", "vrims-replay-controls.js")))
+                throw new InvalidOperationException("The WebXR template is missing vrims-replay-controls.js. Run VRiMS > Setup Developer Project to install the replay controls.");
             string work = Path.Combine(Path.GetTempPath(), "vrims-webxr-" + Guid.NewGuid());
             string staged = destination + ".tmp";
             var original = PlayerSettings.WebGL.exceptionSupport;

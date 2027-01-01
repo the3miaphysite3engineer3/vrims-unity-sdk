@@ -1,0 +1,21 @@
+#vrims-replay[hidden]{display:none}
+#vrims-replay{position:absolute;z-index:10;left:14px;top:14px;width:min(390px,calc(100% - 28px));max-height:calc(100vh - 100px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:1px solid #496470;border-radius:12px;background:rgba(7,29,40,.96);box-shadow:0 8px 30px #0004;color:#edf7f8;font:14px/1.45 system-ui,sans-serif}
+#vrims-replay summary{cursor:pointer;font-weight:700;font-size:15px}
+#vrims-replay p{margin:7px 0}
+#vrims-replay fieldset{border:0;margin:0;padding:0;min-width:0}
+#vrims-replay .replay-buttons{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+#vrims-replay button,#vrims-replay select{font:inherit;border:1px solid #547480;border-radius:6px;padding:6px 9px;color:#edf7f8;background:#163d4c;cursor:pointer}
+#vrims-replay #replay-play{background:#64dfd6;border-color:#64dfd6;color:#07232d;font-weight:700;min-width:65px}
+#vrims-replay button:focus-visible,#vrims-replay select:focus-visible,#vrims-replay input:focus-visible{outline:3px solid #f1cf71;outline-offset:3px}
+#vrims-replay fieldset:disabled{opacity:.55}
+#vrims-replay label{display:block;margin-top:8px}
+#vrims-replay select{margin-left:8px}
+#vrims-replay input[type=range]{display:block;width:100%;margin:9px 0;accent-color:#64dfd6}
+#vrims-replay output{font-variant-numeric:tabular-nums;color:#c5dadd}
+#vrims-replay .replay-legend{display:flex;gap:15px;font-size:12px;color:#d2e4e8;margin:10px 0 0}
+#vrims-replay .replay-legend span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#64dfe8}
+#vrims-replay .replay-legend .replay-left:before{background:#ffc54d}
+#vrims-replay .replay-legend .replay-right:before{background:#ff8266}
+#vrims-replay #replay-step{font-size:12px;color:#c5dadd;overflow-wrap:anywhere}
+#vrims-replay .replay-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:600px){#vrims-replay{left:8px;top:8px;width:calc(100% - 16px);font-size:13px}#vrims-replay .replay-buttons{gap:5px}#vrims-replay button{padding:6px 8px}}

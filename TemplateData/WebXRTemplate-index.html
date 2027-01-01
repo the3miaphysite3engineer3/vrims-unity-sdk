@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Unity WebGL Player | {{{ PRODUCT_NAME }}}</title>
+    <meta name="description" content="{{{ DESCRIPTION }}}">
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
+    <link rel="stylesheet" href="TemplateData/vrims-replay-controls.css">
+      <style>
+      body{overflow:hidden;background:#09232f}
+      #unity-footer{display:flex;align-items:center;gap:16px;background:#09232f;color:white;box-sizing:border-box;padding:7px 16px;font:14px system-ui}
+      #unity-footer #unity-build-title{order:-1;font:600 15px system-ui;margin-right:auto}
+      #unity-footer #enterar,#unity-webgl-logo{display:none}
+      #unity-footer #entervr{order:2;min-width:114px;font:600 14px system-ui;border-radius:6px;color:#082934;background:#62e2d8;cursor:pointer}
+      #unity-footer #entervr:disabled{background:#244451;color:#d4e4eb;cursor:default}
+      #unity-footer #unity-webxr-link{font:13px system-ui;margin:0}
+      #unity-webxr-link a{color:#a4dedb}
+      @media(max-width:660px){#unity-webxr-link{display:none}#unity-footer{gap:6px;padding:6px 10px}}
+    </style>
+  </head>
+  <body>
+    <div id="unity-container">
+      <div id="unity-canvas-container" style="width: 100%; height: 100%;">
+        <canvas id="unity-canvas" style="width: 100%; height: 100%;"></canvas>
+      </div>
+      <div id="unity-loading-bar">
+        <div id="unity-logo"></div>
+        <div id="unity-progress-bar-empty">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+      </div>
+      <div id="unity-footer">
+        <div id="unity-webgl-logo"></div>
+        <button id="entervr" value="Enter VR" disabled>Enter VR</button>
+        <button id="enterar" value="Enter AR" disabled>AR</button>
+        <div id="unity-webxr-link">Using <a href="https://github.com/De-Panther/unity-webxr-export" target="_blank" title="WebXR Export">WebXR Export</a></div>
+        <div id="unity-build-title">{{{ PRODUCT_NAME }}}</div>
+      </div>
+    </div>
+    <section id="vrims-replay" aria-label="Recorded practice replay" hidden>
+      <details>
+        <summary>Recorded practice</summary>
+        <p id="replay-status" role="status">Loading recorded practice…</p>
+        <fieldset disabled>
+          <legend class="replay-sr-only">Playback controls</legend>
+          <div class="replay-buttons">
+            <button id="replay-play" type="button">Pause</button>
+            <button id="replay-restart" type="button">Restart</button>
+            <button id="replay-hide" type="button" aria-pressed="true">Hide ghost</button>
+            <button id="replay-recenter" type="button">Recenter</button>
+          </div>
+          <p>View: drag to rotate; Shift-drag or right-drag to pan; scroll to zoom.</p>
+          <div class="replay-buttons" aria-label="Replay view controls">
+            <button id="replay-view-mode" type="button" aria-pressed="false">Enable view drag</button>
+            <button id="replay-view-left" type="button" aria-label="Rotate view left">↶</button>
+            <button id="replay-view-right" type="button" aria-label="Rotate view right">↷</button>
+            <button id="replay-view-pan-left" type="button" aria-label="Pan view left">←</button>
+            <button id="replay-view-pan-right" type="button" aria-label="Pan view right">→</button>
+            <button id="replay-view-up" type="button" aria-label="Pan view up">↑</button>
+            <button id="replay-view-down" type="button" aria-label="Pan view down">↓</button>
+            <button id="replay-zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button id="replay-zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button id="replay-view-reset" type="button">Reset view</button>
+          </div>
+          <label for="replay-speed">Speed<select id="replay-speed">
+            <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+          </select></label>
+          <label for="replay-position" class="replay-sr-only">Replay position</label>
+          <input id="replay-position" type="range" min="0" max="0" step="0.01" value="0">
+          <output id="replay-time" for="replay-position" aria-live="off">0:00 / 0:00</output>
+        </fieldset>
+        <p class="replay-legend"><span>Head</span><span class="replay-left">Left</span><span class="replay-right">Right</span></p>
+        <p id="replay-step"></p>
+      </details>
+    </section>
+    <script src="TemplateData/vrims-replay-controls.js"></script>
+    <script>
+      if (location.href.includes("?creator")) history.replaceState(null,"",location.pathname);
+      document.getElementById("unity-build-title").textContent="VRiMS  /  Chest tracing · Simulation prototype";
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        cacheControl: function () { return "no-store"; },
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#if MEMORY_FILENAME
+        memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "{{{ COMPANY_NAME }}}",
+        productName: "{{{ PRODUCT_NAME }}}",
+        productVersion: "{{{ PRODUCT_VERSION }}}",
+      };
+
+      var container = document.querySelector("#unity-container");
+      var canvas = document.querySelector("#unity-canvas");
+      var canvasContainer = document.querySelector("#unity-canvas-container");
+      var loadingBar = document.querySelector("#unity-loading-bar");
+      var progressBarFull = document.querySelector("#unity-progress-bar-full");
+      var fullscreenButton = document.querySelector("#unity-fullscreen-button");
+      var unityInstance = null;
+      {{{ WEBXR_POLYFILL_CONFIG }}}
+
+#if BACKGROUND_FILENAME
+      canvas.style.background = "url('" + buildUrl + "/{{{ BACKGROUND_FILENAME.replace(/'/g, '%27') }}}') center / cover";
+#endif
+      loadingBar.style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          progressBarFull.style.width = 100 * progress + "%";
+        }).then((instance) => {
+          unityInstance = instance;
+          if (window.VrimsReplayControls) window.VrimsReplayControls.attach(instance);
+          loadingBar.style.display = "none";
+          if (fullscreenButton)
+          {
+            fullscreenButton.onclick = () => {
+              unityInstance.SetFullscreen(1);
+            };
+          }
+        }).catch((message) => {
+          alert(message);
+        });
+      };
+      document.body.appendChild(script);
+
+      let enterARButton = document.getElementById('enterar');
+      let enterVRButton = document.getElementById('entervr');
+
+      document.addEventListener('onARSupportedCheck', function (event) {
+        enterARButton.disabled = !event.detail.supported;
+      }, false);
+      document.addEventListener('onVRSupportedCheck', function (event) {
+        enterVRButton.disabled = !event.detail.supported;
+        enterVRButton.textContent = event.detail.supported ? "Enter VR" : "VR unavailable";
+        enterVRButton.title = event.detail.supported ? "Enter immersive VR" : "Use a WebXR headset browser on localhost or HTTPS";
+      }, false);
+
+      enterARButton.addEventListener('click', function (event) {
+        unityInstance.Module.WebXR.toggleAR();
+      }, false);
+      enterVRButton.addEventListener('click', function (event) {
+        unityInstance.Module.WebXR.toggleVR();
+      }, false);
+    </script>
+  </body>
+</html>
