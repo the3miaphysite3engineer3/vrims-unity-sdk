@@ -33,6 +33,10 @@ namespace VRiMS.Developer.Editor
             // Generated from this hash and embedded in native players. Excluding
             // this one file avoids a self-referential fingerprint.
             "Assets/VRiMS/Compatibility/Resources/vrims-player-identity.json",
+            // Unity Performance Testing's TestRunBuilder writes these before a
+            // player build and removes them (and their metadata) during cleanup.
+            "Assets/Resources/PerformanceTestRunInfo.json",
+            "Assets/Resources/PerformanceTestRunSettings.json",
             // ORamaVR Creator rewrites these from its build preprocessors on every
             // player build: the licence limits are encrypted afresh, the baked
             // developer credentials are re-saved, and the path cache is rebuilt
