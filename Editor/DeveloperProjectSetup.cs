@@ -434,13 +434,17 @@ namespace VRiMS.Developer.Editor
             {
                 try
                 {
+                    // The SDK may be installed via Package Manager (Library/PackageCache) or as a local folder.
+                    var vrimsPkg = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.vrims.developer/package.json");
+                    string pkgRoot = vrimsPkg != null ? vrimsPkg.resolvedPath : null;
                     string[] candidates = new[]
                     {
+                        pkgRoot != null ? Path.Combine(pkgRoot, "TemplateData") : null,
                         Path.Combine(Application.dataPath, "..", "developer-sdk", "TemplateData"),
                         Path.Combine(Directory.GetParent(Application.dataPath).FullName, "developer-sdk", "TemplateData"),
                     };
                     string src = null;
-                    foreach (var c in candidates) { if (Directory.Exists(c)) { src = c; break; } }
+                    foreach (var c in candidates) { if (c != null && Directory.Exists(c)) { src = c; break; } }
                     if (src != null && Directory.Exists(templateDataDest))
                     {
                         foreach (var f in new[] { "vrims-replay-controls.css", "vrims-replay-controls.js" })
